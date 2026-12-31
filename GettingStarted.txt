@@ -1,0 +1,99 @@
+## Getting Started
+
+### Prerequisites
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+- [Node.js](https://nodejs.org/) (v18+)
+- [Python 3](https://www.python.org/) with `pip`
+
+### 1. Start the database
+
+```bash
+docker run --name exoplanet-db \
+  -e POSTGRES_USER=<your_db_user> \
+  -e POSTGRES_PASSWORD=<your_db_pass \
+  -e POSTGRES_DB=exoplanets \
+  -p 5432:5432 \
+  -d postgres
+
+docker cp schema.sql exoplanet-db:/schema.sql
+docker exec -i exoplanet-db psql -U devuser -d exoplanets -f /schema.sql
+```
+
+### 2. Run the ingestion pipeline
+
+```bash
+pip install requests psycopg2-binary
+
+export DB_USER=devuser
+export DB_PASSWORD=devpass
+export DB_NAME=exoplanets
+
+python fetch_and_load_exoplanets.py
+```
+
+*(On Windows PowerShell, use `$env:DB_USER="devuser"` instead of `export`.)*
+
+### 3. Start the API
+
+```bash
+cd api
+npm install
+cp .env.example .env   # fill in your DB credentials
+node server.js
+```
+
+API runs at `http://localhost:3001`.
+
+### 4. Start the frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Dashboard runs at `http://localhost:5173`.
+
+## API Reference
+
+| Endpoint | Description |
+|---|---|
+| `GET /api/exoplanets` | Paginated list — supports `page`, `pageSize`, `minRadius`, `maxRadius`, `discoveryMethod`, `sortBy`, `order` |
+| `GET /api/exoplanets/sample` | Random sample across the full dataset (`limit`) — used by the star map |
+| `GET /api/exoplanets/:id` | Single planet by ID |
+| `GET /api/stats/discoveries-by-year` | Discovery counts grouped by year |
+| `GET /api/stats/discovery-methods` | Discovery counts grouped by method |
+| `GET /health` | Database connectivity check |
+
+## Design Notes
+
+- **SQL injection protection**: sort columns are validated against a whitelist; all filter values are parameterized.
+- **Postgres `BIGINT` handling**: aggregate `COUNT(*)` queries are explicitly cast to `::int`, since Node's `pg` driver returns `BIGINT` as a string by default.
+- **Representative sampling**: the star map pulls a true random sample (`ORDER BY RANDOM()`) rather than the most recent page, so the full year/distance range is represented.
+
+## Project Structure
+
+```
+.
+├── fetch_and_load_exoplanets.py   # ingestion script
+├── schema.sql                      # database schema
+├── api/                             # Express REST API
+│   ├── server.js
+│   ├── db.js
+│   └── routes/
+│       ├── exoplanets.js
+│       └── stats.js
+└── frontend/                        # React dashboard
+    └── src/
+        ├── App.jsx
+        ├── api.js
+        └── components/
+            ├── StarMap.jsx
+            ├── StatsCharts.jsx
+            └── PlanetTable.jsx
+```
+
+## Data Source
+
+All exoplanet data is sourced from the [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/), operated by Caltech under contract with NASA.
